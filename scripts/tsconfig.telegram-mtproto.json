@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "rootDir": "..",
+    "outDir": "../build/telegram-mtproto"
+  },
+  "files": ["telegram-mtproto-worker.ts", "telegram-mtproto-setup.ts"]
+}

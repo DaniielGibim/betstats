@@ -5,6 +5,7 @@ import { AlertCircle, Clock3, Loader2, Radio, RefreshCw, Server } from "lucide-r
 import { SourceCard } from "@/components/channels/source-card";
 import { SourceForm } from "@/components/channels/source-form";
 import { CollectorStatusBadge } from "@/components/channels/source-status";
+import { CollectedMessagesPanel } from "@/components/channels/collected-messages-panel";
 import { friendlyErrorCode, normalizeSourcesPayload, type CollectorState, type SourceAction, type TelegramSource } from "@/components/channels/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -138,6 +139,7 @@ export default function ChannelsPage() {
       ) : !error && (
         <Card className="border-dashed"><CardContent className="flex min-h-48 flex-col items-center justify-center p-6 text-center"><Radio className="mb-3 h-8 w-8 text-slate-300 dark:text-slate-700" /><h2 className="text-sm font-bold">Nenhuma origem cadastrada</h2><p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">Adicione um username acima. O registro permanecerá pendente até o servidor confirmar autorização e ativação.</p></CardContent></Card>
       )}
+      <CollectedMessagesPanel />
       {!loading && error && <Button type="button" variant="outline" size="sm" onClick={() => void loadSources()} className="gap-2"><RefreshCw className="h-3.5 w-3.5" /> Tentar novamente</Button>}
     </div>
   );

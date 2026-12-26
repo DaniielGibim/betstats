@@ -50,7 +50,9 @@ jobs:
         run: npx tsc --noEmit --incremental false
       - name: Compile standalone Telegram worker
         run: npx tsc -p scripts/tsconfig.telegram.json
+      - name: Compile standalone MTProto worker
+        run: npx tsc -p scripts/tsconfig.telegram-mtproto.json
       - name: Lint source
-        run: npx eslint src scripts/telegram-worker.ts eslint.config.mjs next.config.ts postcss.config.mjs tailwind.config.ts
+        run: npx eslint src scripts/telegram-worker.ts scripts/telegram-mtproto-worker.ts scripts/telegram-mtproto-setup.ts eslint.config.mjs next.config.ts postcss.config.mjs tailwind.config.ts
       - name: Build
         run: npm run build
