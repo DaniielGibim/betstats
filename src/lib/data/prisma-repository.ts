@@ -7,6 +7,16 @@ import { validateMessage } from './validation';
 type LeaseContext = { botUserId: string; leaseOwnerId: string; leaseToken: bigint };
 type TelegramContext = LeaseContext & { updateId: bigint; chatId: string; userId: string; authorizationRef: string; entitiesJson?: string };
 
+export type TelegramMtprotoContext = {
+  clientAccountId: string;
+  leaseOwnerId: string;
+  leaseToken: string;
+  sourceId: string;
+  chatId: string;
+  channelPts: number;
+  entitiesJson?: string;
+};
+
 type PayloadRejection = {
   status: 'rejected';
   reason: 'invalid_payload' | 'source_date_conflict' | 'redelivery_conflict';
@@ -32,6 +42,41 @@ export async function ingestTelegramInTransaction(tx: Prisma.TransactionClient, 
     ]);
     return !!lease && !!registration && !!activation;
   }, run => run.botUserId === context.botUserId && run.firstUpdateId === context.updateId && run.lastUpdateId === context.updateId, context.entitiesJson);
+}
+
+/** MTProto ingestion is fenced by the client-account lease and advances channelPts in this same transaction. */
+export async function ingestTelegramMtprotoInTransaction(
+  tx: Prisma.TransactionClient,
+  input: IngestInput,
+  context: TelegramMtprotoContext,
+): Promise<IngestResult | PayloadRejection> {
+  if (!Number.isSafeInteger(context.channelPts) || context.channelPts < 0) throw new TypeError('Invalid channel pts.');
+  const result = await ingestInTransaction(tx, input, async source => {
+    if (source.id !== context.sourceId || source.platform !== 'telegram' || source.chatType !== 'channel'
+      || source.externalChatId !== context.chatId || source.ownerUserId === null) return false;
+    const [lease, auth, botRun] = await Promise.all([
+      tx.telegramClientState.findFirst({ where: { accountId: context.clientAccountId, leaseOwnerId: context.leaseOwnerId,
+        leaseToken: context.leaseToken, leaseExpiresAt: { gt: new Date() } }, select: { accountId: true } }),
+      tx.telegramClientSourceAuth.findFirst({ where: { clientAccountId: context.clientAccountId, dataSourceId: source.id,
+        status: 'active', activatedAt: { not: null }, activationPts: { not: null } }, select: { id: true, activatedAt: true, activationPts: true } }),
+      tx.collectionRun.findFirst({ where: { dataSourceId: source.id, botUserId: { not: null }, status: { in: ['activated', 'running'] } }, select: { id: true } }),
+    ]);
+    return !!lease && !!auth && !botRun && !!auth.activatedAt && new Date(input.message.sourceDate) >= auth.activatedAt
+      && context.channelPts > (auth.activationPts ?? -1);
+  }, run => run.clientAccountId === context.clientAccountId && run.botUserId === null
+    && run.id === input.collectionRunId, context.entitiesJson);
+  // Only a durable DATA write (or an idempotent replay) may advance the
+  // channel cursor. Rejected, quarantined, and ineligible events require
+  // recovery and must remain visible as a gap.
+  if (result.status === 'created' || result.status === 'revised' || result.status === 'duplicate') {
+    const advanced = await tx.telegramClientSourceAuth.updateMany({
+      where: { clientAccountId: context.clientAccountId, dataSourceId: context.sourceId, status: 'active',
+        OR: [{ channelPts: null }, { channelPts: { lt: context.channelPts } }] },
+      data: { channelPts: context.channelPts },
+    });
+    if (!advanced.count) throw new TypeError('MTProto checkpoint was not advanced.');
+  }
+  return result;
 }
 
 async function ingestInTransaction(

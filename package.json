@@ -5,13 +5,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "node --test src/lib/data/classification.test.cjs src/lib/data/prisma-repository.test.cjs src/lib/auth/auth.test.cjs src/lib/telegram/synthetic-adapter.test.cjs src/lib/telegram/bot-polling.test.cjs",
+    "test": "node --test src/lib/data/classification.test.cjs src/lib/data/prisma-repository.test.cjs src/lib/auth/auth.test.cjs src/lib/telegram/synthetic-adapter.test.cjs src/lib/telegram/bot-polling.test.cjs src/lib/telegram/mtproto/adapter.test.cjs src/lib/telegram/mtproto/client.test.cjs src/lib/telegram/mtproto/worker.test.cjs src/lib/telegram/mtproto/sqlite-ingestion.test.cjs src/lib/telegram/mtproto/onboarding.test.cjs",
     "test:ci": "node -e \"for (const key of ['DATA_TEST_CLIENT','DATA_TEST_DATABASE','AUTH_TEST_CLIENT','AUTH_TEST_DATABASE_URL']) if (!process.env[key]) { console.error('Missing ' + key); process.exitCode = 1 }\" && npm test",
     "start": "next start",
     "lint": "next lint",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
-    "prisma:seed": "node prisma/seed.js"
+    "prisma:seed": "node prisma/seed.js",
+    "telegram:mtproto": "node --env-file=.env.local build/telegram-mtproto/scripts/telegram-mtproto-worker.js",
+    "telegram:mtproto:setup": "node --env-file-if-exists=.env.local build/telegram-mtproto/scripts/telegram-mtproto-setup.js"
   },
   "dependencies": {
     "@prisma/client": "^6.4.1",
@@ -32,7 +34,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^2.15.1",
-    "tailwind-merge": "^3.0.2"
+    "tailwind-merge": "^3.0.2",
+    "teleproto": "1.237.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
