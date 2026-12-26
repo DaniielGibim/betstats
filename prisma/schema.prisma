@@ -24,6 +24,7 @@ model User {
   dataSources     DataSource[]
   sourceRegistrations SourceRegistration[]
   telegramAccount UserTelegram?
+  clientAccounts  TelegramClientAccount[]
   assinatura      Assinatura?
 }
 
@@ -166,6 +167,7 @@ model DataSource {
   messages         SourceMessage[]
   collectionRuns   CollectionRun[]
   registration     SourceRegistration?
+  clientSourceAuths TelegramClientSourceAuth[]
 
   @@unique([platform, externalChatId])
   @@unique([id, ownerUserId])
@@ -297,6 +299,8 @@ model CollectionRun {
   dataSource       DataSource      @relation(fields: [dataSourceId], references: [id], onDelete: Restrict)
   botUserId        String?
   pollingState     TelegramPollingState? @relation(fields: [botUserId], references: [botUserId], onDelete: Restrict)
+  clientAccountId  String?
+  clientAccount    TelegramClientAccount? @relation(fields: [clientAccountId], references: [id], onDelete: SetNull)
   firstUpdateId    BigInt?
   lastUpdateId     BigInt?
   startedAt        DateTime
@@ -316,6 +320,7 @@ model CollectionRun {
   @@unique([id, dataSourceId])
   @@index([dataSourceId, startedAt])
   @@index([botUserId, startedAt])
+  @@index([clientAccountId, startedAt])
   @@index([status, startedAt])
 }
 
@@ -349,4 +354,68 @@ model TelegramUpdateReceipt {
 
   @@id([botUserId, updateId])
   @@index([processedAt])
+}
+
+// Opaque client-account metadata. sessionRef points at an encrypted blob outside SQLite.
+model TelegramClientAccount {
+  id                  String    @id @default(uuid())
+  ownerUserId         String
+  owner               User      @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  telegramUserId      String?   @unique
+  usernameSnapshot    String?
+  displayNameSnapshot String?
+  sessionRef          String
+  sessionStorage      String    @default("external")
+  status              String    @default("pending_authorization")
+  authorizedAt        DateTime?
+  revokedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  state          TelegramClientState?
+  sourceAuths    TelegramClientSourceAuth[]
+  collectionRuns CollectionRun[]
+
+  @@index([ownerUserId, status])
+}
+
+// One MTProto cursor per client account. Channel checkpoints live on TelegramClientSourceAuth.
+model TelegramClientState {
+  accountId        String    @id
+  account          TelegramClientAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  pts              Int?
+  qts              Int?
+  updatesDate      DateTime?
+  seq              Int?
+  lastDifferenceAt DateTime?
+  lastSuccessAt    DateTime?
+  lastHeartbeatAt  DateTime?
+  lastErrorAt      DateTime?
+  lastErrorCode    String?
+  leaseOwnerId     String?
+  leaseToken       String?
+  leaseExpiresAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+// Per-source grant for a client account. accessHashRef is an opaque external reference, never the raw access hash.
+model TelegramClientSourceAuth {
+  id              String    @id @default(uuid())
+  dataSourceId    String
+  dataSource      DataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+  clientAccountId String
+  clientAccount   TelegramClientAccount @relation(fields: [clientAccountId], references: [id], onDelete: Cascade)
+  accessHashRef   String?
+  status          String    @default("pending")
+  authorizedAt    DateTime?
+  activatedAt     DateTime?
+  activationPts   Int?
+  activationQts   Int?
+  activationDate  DateTime?
+  channelPts      Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([dataSourceId, clientAccountId])
 }
